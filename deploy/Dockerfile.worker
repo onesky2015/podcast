@@ -1,0 +1,52 @@
+# deploy/Dockerfile.worker
+# Worker服务Docker镜像 - 包含FFmpeg用于音频处理
+
+# 构建阶段
+FROM python:3.11-slim as builder
+
+WORKDIR /build
+
+# 安装构建依赖
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# 复制requirements并安装
+COPY requirements/common.txt requirements/worker.txt ./
+RUN pip install --no-cache-dir --user -r worker.txt
+
+# 运行时阶段
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# 安装FFmpeg和运行时依赖
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+# 从构建阶段复制Python包
+COPY --from=builder /root/.local /root/.local
+
+# 确保Python包可用
+ENV PATH=/root/.local/bin:$PATH
+
+# 复制应用代码
+COPY packages/ ./packages/
+COPY configs/ ./configs/
+COPY services/worker/ ./services/worker/
+COPY assets/ ./assets/
+
+# 创建临时目录
+RUN mkdir -p /tmp/podcast_jobs
+
+# 创建非root用户
+RUN useradd -m -u 1000 worker && chown -R worker:worker /app /tmp/podcast_jobs
+USER worker
+
+# 启动Celery Worker
+CMD ["celery", "-A", "services.worker.celery_app", "worker", \
+    "--loglevel=info", \
+    "--concurrency=2", \
+    "--max-tasks-per-child=50"]

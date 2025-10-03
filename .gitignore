@@ -1,0 +1,25 @@
+# Python
+.venv*/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.env
+*.log
+
+# Frontend
+node_modules/
+dist/
+build/
+.next/
+.pnpm-store/
+.turbo/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Backups
+old_files_backup_*/

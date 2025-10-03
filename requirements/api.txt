@@ -1,0 +1,27 @@
+﻿# requirements/api.txt
+# API服务专用依赖
+
+-r common.txt
+
+# FastAPI框架
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+
+# 数据库异步驱动
+sqlalchemy[asyncio]==2.0.25
+asyncpg==0.29.0
+alembic==1.13.1
+
+# Redis异步客户端
+redis[hiredis]==5.0.1
+
+# JWT认证
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.6
+
+# HTTP客户端（异步）
+httpx==0.26.0
+
+# CORS支持
+python-multipart==0.0.6

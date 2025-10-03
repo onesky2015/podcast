@@ -1,0 +1,24 @@
+﻿# requirements/worker.txt
+# Worker服务专用依赖
+
+-r common.txt
+
+# Celery任务队列
+celery==5.3.4
+redis==5.0.1
+
+# 数据库（Worker可能需要更新任务状态到PostgreSQL）
+sqlalchemy[asyncio]==2.0.25
+asyncpg==0.29.0
+
+# 云存储
+google-cloud-storage==2.14.0
+
+# Google Generative AI (TTS)
+google-generativeai==0.3.2
+
+# 音频处理
+pydub==0.25.1
+
+# FFmpeg已在系统层面安装（通过apt-get）
+# 需要在Dockerfile中添加: RUN apt-get install -y ffmpeg

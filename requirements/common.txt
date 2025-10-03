@@ -1,0 +1,9 @@
+﻿# requirements/common.txt
+# 所有服务共享的核心依赖
+
+# Pydantic - 数据验证和序列化
+pydantic==2.5.0
+pydantic-settings==2.1.0
+
+# Python-dotenv - 环境变量管理
+python-dotenv==1.0.0
