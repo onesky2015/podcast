@@ -2,7 +2,7 @@
 # Worker服务Docker镜像 - 包含FFmpeg用于音频处理
 
 # 构建阶段
-FROM python:3.11-slim as builder
+FROM python:3.12-slim as builder
 
 WORKDIR /build
 

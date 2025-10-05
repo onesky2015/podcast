@@ -3,7 +3,7 @@ import { message } from 'antd';
 
 // 创建请求实例
 const request = extend({
-  prefix: 'http://localhost:8000',
+  prefix: '/api/v1',
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
@@ -11,17 +11,15 @@ const request = extend({
   errorHandler: (error: any) => {
     const { response } = error;
     if (response && response.status) {
-      const errorText = response.statusText;
       const { status, url } = response;
-
-      message.error('请求错误 ' + status + ': ' + url);
+      message.error(`请求错误 ${status}: ${url}`);
     }
     throw error;
   },
 });
 
 // 请求拦截器 - 添加Token
-request.interceptors.request.use((url, options) => {
+(request as any).interceptors.request.use((url: string, options: any) => {
   const token = localStorage.getItem('access_token');
   if (token) {
     return {
@@ -30,7 +28,7 @@ request.interceptors.request.use((url, options) => {
         ...options,
         headers: {
           ...options.headers,
-          Authorization: 'Bearer ' + token,
+          Authorization: `Bearer ${token}`,
         },
       },
     };
@@ -39,8 +37,7 @@ request.interceptors.request.use((url, options) => {
 });
 
 // 响应拦截器
-request.interceptors.response.use(async (response) => {
-  const data = await response.clone().json();
+(request as any).interceptors.response.use(async (response: any) => {
   if (response.status === 401) {
     message.error('未授权，请重新登录');
     localStorage.removeItem('access_token');

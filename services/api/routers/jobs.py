@@ -18,7 +18,7 @@ from packages.shared_models.schemas.job import (
 )
 from services.api.dependencies.auth import get_current_active_user, check_quota
 from services.worker.clients.redis_client import redis_client
-from services.worker.tasks import generate_podcast_task
+from services.worker.celery_app import celery_app
 
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["任务"])
@@ -66,7 +66,11 @@ async def submit_podcast_generation(
         "config": submission.config.model_dump() if submission.config else {}
     }
     
-    generate_podcast_task.delay(task_payload)
+    # 使用Celery发送任务
+    celery_app.send_task(
+        'services.worker.tasks.generate_podcast_task',
+        args=[task_payload]
+    )
     
     return JobStatusResponse(
         job_id=job_id,
@@ -127,9 +131,13 @@ async def get_job_result(
             detail="无权访问此任务"
         )
     
+    # 将字符串转换为字面量类型
+    from typing import cast, Literal
+    job_status = cast(Literal['pending', 'processing', 'complete', 'failed'], job.status)
+    
     return JobResultResponse(
         job_id=str(job.id),
-        status=job.status,
+        status=job_status,
         progress=100.0 if job.status == "complete" else 0.0,
         detail_message=job.error_message or "",
         result_url=job.result_url,
@@ -159,10 +167,12 @@ async def list_my_jobs(
     )
     jobs = result.scalars().all()
     
+    from typing import cast, Literal
+    
     return [
         JobResultResponse(
             job_id=str(job.id),
-            status=job.status,
+            status=cast(Literal['pending', 'processing', 'complete', 'failed'], job.status),
             progress=100.0 if job.status == "complete" else 0.0,
             detail_message=job.error_message or "",
             result_url=job.result_url,

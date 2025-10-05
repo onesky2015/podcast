@@ -1,6 +1,4 @@
-import { defineConfig } from '@umijs/max';
-
-export default defineConfig({
+export default {
   antd: {},
   access: {},
   model: {},
@@ -8,6 +6,13 @@ export default defineConfig({
   request: {},
   layout: {
     title: 'AI播客生成平台',
+  },
+  // 代理配置
+  proxy: {
+    '/api': {
+      target: 'http://localhost:8000',
+      changeOrigin: true,
+    },
   },
   routes: [
     // 公开路由（无需登录）
@@ -60,4 +65,4 @@ export default defineConfig({
     },
   ],
   npmClient: 'pnpm',
-});
+};

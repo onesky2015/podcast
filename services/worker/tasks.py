@@ -17,6 +17,15 @@ from services.worker.clients.redis_client import redis_client
 from services.worker.clients.gcs_client import get_gcs_client
 from packages.shared_models.database.models import Job, Subscription
 from packages.shared_models.database.session import AsyncSessionLocal
+
+# 确保AsyncSessionLocal是可调用的session工厂
+if AsyncSessionLocal is None or not callable(AsyncSessionLocal):
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from packages.shared_models.database.models import Base
+    from configs.settings import api_settings
+    engine = create_async_engine(api_settings.DATABASE_URL, future=True, echo=False)
+    AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
+
 from packages.shared_models.schemas.job import JobTaskPayload
 from configs.settings import api_settings
 
@@ -25,8 +34,10 @@ from services.worker.task import (
     parse_script,
     tts_one,
     ffmpeg_lufs_two_pass,
-    CLIENT as TTS_CLIENT,
 )
+
+# TTS客户端将在函数内部初始化
+TTS_CLIENT = None
 
 
 class DatabaseTask(Task):
@@ -36,6 +47,14 @@ class DatabaseTask(Task):
     
     @property
     def db_session(self):
+        # 确保AsyncSessionLocal已初始化且可调用
+        global AsyncSessionLocal
+        if AsyncSessionLocal is None or not callable(AsyncSessionLocal):
+            from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+            from packages.shared_models.database.models import Base
+            from configs.settings import api_settings
+            engine = create_async_engine(api_settings.DATABASE_URL, future=True, echo=False)
+            AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
         if self._db_session is None:
             self._db_session = AsyncSessionLocal()
         return self._db_session
@@ -46,8 +65,9 @@ async def update_redis_status_async(
     status: str,
     progress: float,
     detail: str = ""
-):
+) -> None:
     """异步更新Redis任务状态"""
+    # 连接Redis（如果需要，根据客户端实现调整）
     await redis_client.connect()
     await redis_client.set_job_status(
         job_id=job_id,
@@ -64,8 +84,17 @@ async def update_db_job_async(
     duration_sec: Optional[float] = None,
     error_message: Optional[str] = None,
     tts_chars_used: Optional[int] = None
-):
+) -> None:
     """异步更新PostgreSQL任务记录"""
+    # Ensure AsyncSessionLocal is initialized and callable
+    global AsyncSessionLocal
+    if AsyncSessionLocal is None or not callable(AsyncSessionLocal):
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+        from packages.shared_models.database.models import Base
+        from configs.settings import api_settings
+        engine = create_async_engine(api_settings.DATABASE_URL, future=True, echo=False)
+        AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
+
     async with AsyncSessionLocal() as db:
         stmt = (
             update(Job)
@@ -84,8 +113,15 @@ async def update_db_job_async(
         await db.commit()
 
 
-async def update_subscription_quota_async(user_id: str, chars_used: int):
+async def update_subscription_quota_async(user_id: str, chars_used: int) -> None:
     """异步更新用户订阅配额"""
+    global AsyncSessionLocal
+    if AsyncSessionLocal is None or not callable(AsyncSessionLocal):
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+        from packages.shared_models.database.models import Base
+        from configs.settings import api_settings
+        engine = create_async_engine(api_settings.DATABASE_URL, future=True, echo=False)
+        AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
     async with AsyncSessionLocal() as db:
         stmt = (
             update(Subscription)
@@ -171,7 +207,7 @@ async def _generate_podcast_async(task: Task, payload: JobTaskPayload) -> Dict[s
             )
             
             if kind == "turn":
-                text = obj.text.strip()
+                text = getattr(obj, "text", "").strip()
                 if not text:
                     continue
                 
@@ -179,10 +215,13 @@ async def _generate_podcast_async(task: Task, payload: JobTaskPayload) -> Dict[s
                 total_chars_used += len(text)
                 
                 # 获取音色
-                voice = payload.speaker_map.get(obj.speaker, payload.config.DEFAULT_VOICE)
+                speaker = getattr(obj, "speaker", None)
+                speaker_key = str(speaker) if speaker is not None else ""
+                voice = payload.speaker_map.get(speaker_key, payload.config.DEFAULT_VOICE)
                 
-                # TTS调用
-                wav_bytes, mime = tts_one(TTS_CLIENT, text, voice, payload.config)
+                # TTS调用 - 初始化客户端
+                from services.worker.task import CLIENT
+                wav_bytes, mime = tts_one(CLIENT, text, voice, payload.config)
                 
                 if wav_bytes:
                     import io
@@ -204,7 +243,7 @@ async def _generate_podcast_async(task: Task, payload: JobTaskPayload) -> Dict[s
         # 6. 转换为MP3
         await update_redis_status_async(job_id, "processing", 95.0, "编码MP3...")
         import subprocess
-        subprocess.run([
+        result = subprocess.run([
             "ffmpeg", "-y", "-i", str(lufs_wav_path),
             "-codec:a", "libmp3lame", "-b:a", "192k",
             str(mp3_out_path)
@@ -214,7 +253,8 @@ async def _generate_podcast_async(task: Task, payload: JobTaskPayload) -> Dict[s
         
         # 7. 上传到GCS
         await update_redis_status_async(job_id, "processing", 98.0, "上传文件...")
-        gcs_client = get_gcs_client()
+        from services.worker.clients.gcs_client import GCSClient
+        gcs_client = GCSClient()
         result_url = gcs_client.upload_file(
             local_path=mp3_out_path,
             blob_name=f"podcasts/{job_id}/final.mp3",
@@ -233,6 +273,14 @@ async def _generate_podcast_async(task: Task, payload: JobTaskPayload) -> Dict[s
         )
         
         # 9. 更新用户配额（从Job获取user_id）
+        # Ensure AsyncSessionLocal is initialized and callable
+        global AsyncSessionLocal
+        if AsyncSessionLocal is None or not callable(AsyncSessionLocal):
+            from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+            from packages.shared_models.database.models import Base
+            from configs.settings import api_settings
+            engine = create_async_engine(api_settings.DATABASE_URL, future=True, echo=False)
+            AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(Job).where(Job.id == job_id))
             job = result.scalar_one()
@@ -280,7 +328,16 @@ def cleanup_expired_jobs():
 async def _cleanup_expired_jobs_async():
     """异步清理逻辑"""
     from datetime import timedelta
-    
+
+    # Ensure AsyncSessionLocal is initialized and callable
+    global AsyncSessionLocal
+    if AsyncSessionLocal is None or not callable(AsyncSessionLocal):
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+        from packages.shared_models.database.models import Base
+        from configs.settings import api_settings
+        engine = create_async_engine(api_settings.DATABASE_URL, future=True, echo=False)
+        AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
+
     cutoff_time = datetime.utcnow() - timedelta(hours=24)
     
     async with AsyncSessionLocal() as db:

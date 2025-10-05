@@ -1,4 +1,4 @@
-```typescript
+
 export default [
   // 公开路由（无需登录）
   {
@@ -56,4 +56,4 @@ export default [
     ],
   },
 ];
-```
+

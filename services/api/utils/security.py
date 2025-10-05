@@ -40,7 +40,15 @@ def get_password_hash(password: str) -> str:
     
     Returns:
         哈希后的密码
+    
+    Note:
+        bcrypt限制密码最大长度为72字节，超长密码会被截断
     """
+    # bcrypt有72字节限制，截断过长密码
+    password_bytes = password.encode('utf-8')
+    if len(password_bytes) > 72:
+        password = password_bytes[:72].decode('utf-8', errors='ignore')
+    
     return pwd_context.hash(password)
 
 
